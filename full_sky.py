@@ -119,7 +119,7 @@ vmax = 901.
 
 # do we need to create the empirical corner glow correction for a sector?
 makecorner = False
-cornersec = 85
+cornersec = 86
 
 # remove the corner glow from the final image
 remove_corner_glow = True
@@ -345,9 +345,9 @@ if test:
     files += glob(os.path.join(datadir, f'*s004[78]-1*fits'))
     files += glob(os.path.join(datadir, f'*s003[0123]-1*fits'))
     """
-    files = glob(os.path.join(datadir, f'*s0085-3*fits'))
+    files = glob(os.path.join(datadir, f'*s0086-4-*fits'))
 
-    files = glob(os.path.join(datadir, f'*s008[45]*fits'))
+    files = glob(os.path.join(datadir, f'*s008[56]*fits'))
     files += glob(os.path.join(datadir, f'*s0070-[34]*fits'))
     files += glob(os.path.join(datadir, f'*s0071-[12]*fits'))
     files += glob(os.path.join(datadir, f'*s005[789]*fits'))
@@ -1237,6 +1237,19 @@ for ii, ifile in enumerate(files):
             data[:550, 1700:] = np.nan
         elif isec == 85 and icam == 3 and iccd == 1:
             data[:400, :600] = np.nan
+        elif isec == 86 and icam == 1 and iccd == 1:
+            data[300:700, :200] = np.nan
+        elif isec == 86 and icam == 1 and iccd == 2:
+            data[:400, 1400:] = np.nan
+        elif isec == 86 and icam == 1 and iccd == 3:
+            data[:400, :700] = np.nan
+        elif isec == 86 and icam == 2 and iccd == 3:
+            data[:200, 200:700] = np.nan
+        elif isec == 86 and icam == 2 and iccd == 4:
+            data[400:700, 1800:] = np.nan
+            data[:200, 1800:] = np.nan
+        elif isec == 86 and icam == 3 and iccd == 1:
+            data[:400, :400] = np.nan
 
         # remove weird saturated columns that don't have obvious sources
         if isec == 26 and icam == 3 and iccd == 3:
