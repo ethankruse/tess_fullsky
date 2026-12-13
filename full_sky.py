@@ -31,7 +31,7 @@ figdir = os.path.join(curfile, 'figs')
 cornerdir = os.path.join(curfile, 'corners')
 
 # options are 'north', 'south', or 'both'
-hemisphere = 'north'
+hemisphere = 'south'
 # for full-sky Mollweide projections, do we want to use ecliptic coordinates
 # if False, uses celestial coordinates (ICRS, right ascension/declination)
 ecliptic_coords = False
@@ -119,7 +119,7 @@ vmax = 901.
 
 # do we need to create the empirical corner glow correction for a sector?
 makecorner = False
-cornersec = 86
+cornersec = 87
 
 # remove the corner glow from the final image
 remove_corner_glow = True
@@ -282,10 +282,10 @@ for ifile in allfiles:
         fcam = int(os.path.split(ifile)[1].split('-')[2])
         fccd = int(os.path.split(ifile)[1].split('-')[3])
         # decide if we want to use it
-        if fsec > 86:
+        if fsec > 90:
             raise Exception('Need to figure out hemispheres of future sectors.')
         if (((fsec < 14) or ((fsec > 26) and (fsec < 40)) or
-             ((fsec > 60) and (fsec < 70))) and
+             ((fsec > 60) and (fsec < 70)) or ((fsec > 86) and (fsec < 91))) and
                 hemisphere in ['both', 'south']):
             files.append(ifile)
         elif ((((fsec > 13) and (fsec < 27)) or
@@ -345,12 +345,12 @@ if test:
     files += glob(os.path.join(datadir, f'*s004[78]-1*fits'))
     files += glob(os.path.join(datadir, f'*s003[0123]-1*fits'))
     """
-    files = glob(os.path.join(datadir, f'*s0086-4-*fits'))
+    files = glob(os.path.join(datadir, f'*s0087-4-[14]*fits'))
 
-    files = glob(os.path.join(datadir, f'*s008[56]*fits'))
+    files = glob(os.path.join(datadir, f'*s0087*fits'))
     files += glob(os.path.join(datadir, f'*s0070-[34]*fits'))
-    files += glob(os.path.join(datadir, f'*s0071-[12]*fits'))
-    files += glob(os.path.join(datadir, f'*s005[789]*fits'))
+    files += glob(os.path.join(datadir, f'*s0072-[12]*fits'))
+    files += glob(os.path.join(datadir, f'*s003[234]*fits'))
     files.sort()
 
     kepfiles = []
@@ -1250,6 +1250,12 @@ for ii, ifile in enumerate(files):
             data[:200, 1800:] = np.nan
         elif isec == 86 and icam == 3 and iccd == 1:
             data[:400, :400] = np.nan
+        elif isec == 87 and icam == 1 and iccd == 1:
+            data[:100, 100:300] = np.nan
+        elif isec == 87 and icam == 1 and iccd == 3:
+            data[:200, 150:400] = np.nan
+        elif isec == 87 and icam == 4 and iccd == 4:
+            data[:200, 1700:1900] = np.nan
 
         # remove weird saturated columns that don't have obvious sources
         if isec == 26 and icam == 3 and iccd == 3:
