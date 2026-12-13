@@ -123,3 +123,110 @@ order, it:
    can call them directly instead of overwriting `files` inside `if test:`.
    Unused pieces could go: `grab_sector`, the commented-out globs, and
    gradient lines like `linspace(0, 0)` that do nothing.
+
+## Appendix: how reprojection would work (improvement 3)
+
+### Why reprojection makes combining possible
+
+Right now each CCD is drawn **forward**. You compute where every input pixel
+corner lands on the sky, and `pcolormesh` paints those cells onto the canvas.
+Wherever CCDs overlap, the one drawn last covers the others. A NaN-masked cell
+is transparent, so whatever was drawn earlier shows through. In effect the
+combine rule is "last valid pixel wins", fixed by the order the files are
+processed.
+
+Reprojection works **backward**. You first define the output image: a pixel
+grid plus a WCS for the final projection. Then, for each CCD:
+
+1. For every output pixel, compute its sky coordinate.
+2. Use the CCD's WCS in reverse to find which input pixel that sky point falls
+   on, and interpolate a value there.
+3. Output pixels that fall outside the CCD, or on a NaN pixel, get no value.
+   You also get a "footprint" array saying which output pixels this CCD
+   covered.
+
+Every CCD ends up as an array on **the same output grid**. Each output pixel
+then has a list of values, one from each CCD that covered it, and you can
+choose how to combine them:
+
+- **`last` or `first`:** reproduces what you get now, but as a deliberate
+  choice rather than an accident of file order.
+- **`mean`:** keep two running arrays, a sum and a weight count, and divide at
+  the end. Memory stays fixed no matter how many CCDs overlap.
+- **`median`:** resistant to one CCD in a stack having glow or scattered
+  light. It needs all the values at once, though, and near the ecliptic poles
+  a pixel can be covered by dozens of sectors. You'd process the output in
+  tiles to keep memory down.
+- **Feathered weights:** give each CCD a weight that drops to 0 near its edges
+  and its glowing corner. Seams then fade out instead of showing as hard
+  lines. Of these options, this is the one most likely to replace a lot of the
+  NaN masks.
+- **Background matching:**
+  `reproject.mosaicking.reproject_and_coadd(..., match_background=True)`
+  solves for a constant offset per image that makes the overlaps agree. That
+  automates the flat "`data -= 30`" style fixes. It only fits constant
+  offsets, so the gradient fixes would still be manual, and it needs CCDs to
+  overlap enough.
+
+`reproject_and_coadd` does most of this for you: the cutout per CCD, the
+footprints, and the combine step. Recent versions also offer `first`, `last`,
+`min` and `max`, besides `mean`, `sum` and `median`.
+
+The existing NaN masks keep working unchanged: a NaN pixel just doesn't
+contribute.
+
+### The non-square shape
+
+The output array is always a rectangle of pixels, and the sky fills only part
+of it:
+
+- **Full-sky Mollweide** is an ellipse inside a 2:1 rectangle.
+- **A hemisphere** in azimuthal equidistant is a disk inside a square.
+
+The pixels outside the ellipse or disk don't map to any valid sky position, so
+no CCD ever covers them. They stay NaN, and NaN is drawn as transparent
+(`cmap.set_bad(alpha=0)`), so you still get a transparent background. About
+21% of the pixels are wasted (1 − π/4). The current figure already has the
+same empty corners.
+
+How the CCDs land on the output doesn't matter either. Because the mapping
+runs backward, each CCD's footprint can be skewed, curved, or wrapped near a
+pole and it makes no difference. For speed, `reproject_and_coadd` only works
+within each CCD's bounding box on the output.
+
+### Practical details
+
+- **Coordinate frame:** the output WCS sets the frame and projection, e.g.
+  `CTYPE = 'GLON-MOL'/'GLAT-MOL'` for galactic Mollweide, or
+  `'ELON-ARC'/'ELAT-ARC'` centered on an ecliptic pole for a hemisphere map.
+  reproject converts frames itself, so the `SkyCoord` conversion, the
+  `lon -= 180` and the east/west flip all go away. East-left is just a
+  negative `CDELT1`.
+- **The seam:** in this approach the wraparound masking code isn't needed.
+  Since every output pixel computes its own sky position, there's no cell
+  stretching across the seam.
+- **Drawing it:** the combined array already is the image.
+  `plt.imsave(path, data, cmap=cmap, vmin=…, vmax=…)` with a `LogNorm` applied
+  first gives a PNG with exactly one array pixel per image pixel. No 150-inch
+  figure or DPI tuning is needed. For labels, add text in a figure sized to
+  match, or draw with astropy's WCSAxes (`projection=wcs`). You could keep
+  cartopy, but its Mollweide uses meter-based coordinates, so lining the image
+  up would take extra work for little benefit.
+- **Resolution and memory:** the current high-res output is about 15000×7500
+  px, which is about 450 MB per float32 array. A sum array and a weight array
+  together come to around 1 GB, much less than thousands of `pcolormesh`
+  objects. At full TESS resolution after 2×2 binning (about 42″ per pixel), it
+  would be about 31000×15500, roughly 2 GB per array. That's still possible,
+  but you'd want tiles.
+- **Downsampling:** when output pixels are bigger than input pixels, plain
+  bilinear `reproject_interp` can drop or sparkle faint stars.
+  `reproject_adaptive` is anti-aliased and fixes this. The current method has
+  the same problem, so this wouldn't make things worse.
+- **GIF frames:** with running sum and weight arrays, you can save a frame at
+  the end of each sector the same way as now.
+
+### Suggested first test
+
+Reproject two neighboring sectors with `combine_function='last'` and compare
+against the current output. If they match, it's safe to experiment with `mean`
+and feathered weights.
